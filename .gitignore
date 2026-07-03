@@ -1,0 +1,55 @@
+# MatrixFlow SovereignAI — .gitignore
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.Python
+*.egg-info/
+dist/
+build/
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# Model files (large, don't commit)
+models/*.gguf
+models/*.bin
+models/*.safetensors
+models/*.pt
+models/*.npz
+data/*.jsonl
+data/*.json
+
+# Fine-tuned model outputs
+matrixflow_expert_model/
+matrixflow_expert_merged/
+*.gguf
+
+# ChromaDB vector store
+data/chroma_db/
+
+# Logs
+*.log
+logs/
+
+# Secrets / config with keys
+.env
+secrets.json
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/settings.json
+.idea/
+
+# Ollama (keep configs, not model binaries)
+# models/ directory is for metadata only
+
+# Test cache
+.pytest_cache/
+.coverage

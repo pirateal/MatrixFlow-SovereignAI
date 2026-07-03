@@ -1,0 +1,114 @@
+{
+  "version": "1.0.0",
+  "ollama_base": "http://localhost:11434",
+  "gpu": "RTX 3060 12GB",
+  "vram_limit_gb": 12.0,
+  "primary_model": "gemma4:latest",
+  "fallback_model": "llama3.1:8b",
+  "secondary_fallback": "mistral-nemo:latest",
+  "embed_model": "nomic-embed-text",
+  "phase_map": {
+    "0": {
+      "model": "gemma4:latest",
+      "label": "General / Catchall",
+      "vram_gb": 8.0,
+      "note": "Default routing phase for general queries",
+      "capabilities": ["general_qa", "summarization", "conversation", "default_fallback"]
+    },
+    "1": {
+      "model": "gemma4:latest",
+      "label": "Code Generation & Debugging",
+      "vram_gb": 8.0,
+      "note": "Primary phase for all coding tasks",
+      "capabilities": ["code_generation", "debugging", "refactoring", "code_review", "syntax_help"]
+    },
+    "2": {
+      "model": "llama3.1:8b",
+      "label": "Reasoning & Analysis",
+      "vram_gb": 6.0,
+      "note": "Deep analytical reasoning and logical inference",
+      "capabilities": ["logical_reasoning", "chain_of_thought", "analysis", "deduction", "planning"]
+    },
+    "3": {
+      "model": "mistral-nemo:latest",
+      "label": "Creative Writing & Ideation",
+      "vram_gb": 7.0,
+      "note": "Handles creative tasks, brainstorming and storytelling",
+      "capabilities": ["creative_writing", "brainstorming", "storytelling", "poetry", "ideation"]
+    },
+    "4": {
+      "model": "llama3.1:8b",
+      "label": "Math & STEM",
+      "vram_gb": 6.0,
+      "note": "Mathematical problem solving and STEM queries",
+      "capabilities": ["mathematics", "statistics", "physics", "chemistry", "stem_reasoning"]
+    },
+    "5": {
+      "model": "mistral-nemo:latest",
+      "label": "Document Q&A / RAG",
+      "vram_gb": 7.0,
+      "note": "Retrieval-augmented generation over indexed documents",
+      "capabilities": ["document_qa", "rag_retrieval", "summarization", "information_extraction"]
+    },
+    "6": {
+      "model": "gemma4:latest",
+      "label": "System & DevOps",
+      "vram_gb": 8.0,
+      "note": "Infrastructure, shell scripting, and DevOps tasks",
+      "capabilities": ["shell_scripting", "devops", "system_admin", "docker", "kubernetes", "ci_cd"]
+    },
+    "7": {
+      "model": "qwen2.5vl:7b",
+      "label": "Vision / Multimodal (Primary)",
+      "vram_gb": 9.0,
+      "note": "Primary vision phase — image understanding and analysis",
+      "capabilities": ["image_analysis", "ocr", "visual_qa", "image_description", "chart_reading", "multimodal"]
+    },
+    "8": {
+      "model": "llava:7b-v1.6",
+      "label": "Vision / Multimodal (Secondary)",
+      "vram_gb": 8.0,
+      "note": "Secondary vision fallback — activates if Phase 7 model unavailable",
+      "capabilities": ["image_analysis", "visual_qa", "image_description", "scene_understanding", "multimodal_fallback"]
+    }
+  },
+  "rag": {
+    "enabled": true,
+    "persist_dir": "./data/chroma_db",
+    "collection_name": "matrixflow",
+    "chunk_size": 500,
+    "chunk_overlap": 50,
+    "top_k": 5,
+    "embed_model": "nomic-embed-text"
+  },
+  "finetune": {
+    "base_model": "unsloth/Qwen2.5-7B-Instruct-bnb-4bit",
+    "method": "QLoRA",
+    "framework": "unsloth",
+    "output_dir": "./matrixflow_expert_model",
+    "dataset": "./data/matrixflow_finetune_dataset.jsonl",
+    "lora_rank": 16,
+    "max_seq_length": 2048,
+    "batch_size": 1,
+    "gradient_accumulation": 4,
+    "epochs": 3,
+    "learning_rate": 0.0002
+  },
+  "agent": {
+    "memory_path": "./data/agent_memory.json",
+    "max_history": 20,
+    "max_tool_iterations": 5,
+    "timeout": 30
+  },
+  "multimodal": {
+    "primary_vision_model": "qwen2.5vl:7b",
+    "secondary_vision_model": "llava:7b-v1.6",
+    "supported_formats": ["jpg", "jpeg", "png", "bmp", "webp"]
+  },
+  "privacy": {
+    "mode": "sovereign_local_only",
+    "no_telemetry": true,
+    "no_cloud_calls": true,
+    "data_stays_local": true
+  }
+}

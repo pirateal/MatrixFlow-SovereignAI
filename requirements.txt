@@ -1,0 +1,25 @@
+numpy>=1.24.0
+# ── Inference (local, no cloud) ──────────────────────────────────────────────
+# Ollama runs as a local server — no pip package needed for basic HTTP calls
+# Optional: pip install ollama  (for the official Python client)
+
+# ── RAG ──────────────────────────────────────────────────────────────────────
+chromadb>=0.4.0              # Local vector database (no cloud)
+sentence-transformers>=2.6.0 # Optional: for non-Ollama embeddings
+
+# ── Fine-tuning (GPU, only needed for training) ──────────────────────────────
+# Install ONLY when running matrixflow_finetune_pipeline.py
+# For CUDA 12.1 (RTX 3060 driver 560.x):
+#   pip install "unsloth[cu121-torch240] @ git+https://github.com/unslothai/unsloth.git"
+# Or standard:
+#   pip install unsloth peft transformers bitsandbytes trl datasets accelerate
+
+# ── Multimodal / Audio ───────────────────────────────────────────────────────
+Pillow>=10.0.0               # Image loading/resizing for vision models
+# openai-whisper             # Optional: local Whisper (or use Ollama whisper model)
+
+# ── Agent tooling ────────────────────────────────────────────────────────────
+# All agent tools use Python stdlib — no extra deps
+
+# ── Dev / Testing ────────────────────────────────────────────────────────────
+pytest>=7.0.0

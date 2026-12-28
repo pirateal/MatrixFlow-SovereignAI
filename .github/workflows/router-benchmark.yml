@@ -1,0 +1,66 @@
+name: SovereignAI Router Benchmark
+
+on:
+  push:
+    branches:
+      - matrixflow-router-benchmark
+    paths:
+      - "experiments/router_benchmark.py"
+      - "src/router/chebyshev_router.py"
+      - "src/router/ollama_client.py"
+      - ".github/workflows/router-benchmark.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  router-benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out benchmark branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Python dependency
+        run: python -m pip install --upgrade pip numpy
+
+      - name: Install Ollama
+        run: curl -fsSL https://ollama.com/install.sh | sh
+
+      - name: Start Ollama and download embedding model
+        env:
+          OLLAMA_HOST: 127.0.0.1:11434
+        run: |
+          ollama serve > ollama-server.log 2>&1 &
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:11434/api/tags >/dev/null; then
+              break
+            fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:11434/api/tags >/dev/null
+          ollama pull nomic-embed-text
+
+      - name: Run router benchmark
+        env:
+          OLLAMA_HOST: 127.0.0.1:11434
+        run: |
+          set -o pipefail
+          python experiments/router_benchmark.py --ollama-url http://127.0.0.1:11434 2>&1 | tee benchmark-results.txt
+
+      - name: Upload benchmark results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sovereignai-router-benchmark
+          path: |
+            benchmark-results.txt
+            ollama-server.log
+          if-no-files-found: ignore
+          retention-days: 14

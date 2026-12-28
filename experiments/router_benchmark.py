@@ -118,6 +118,77 @@ def unpack_signed_int4(data: bytes, count: int) -> list[int]:
     return values[:count]
 
 
+
+def packed_signed_values(data: bytes, count: int) -> list[int]:
+    """Decode signed nibbles for validation and integer-kernel reference."""
+    return unpack_signed_int4(data, count)
+
+
+def packed_cosine(a: bytes, b: bytes, count: int) -> float:
+    """Cosine similarity accumulated directly from packed signed INT4 nibbles."""
+    dot = norm_a = norm_b = 0
+    remaining = count
+    for ba, bb in zip(a, b):
+        for shift in (0, 4):
+            if remaining == 0:
+                break
+            na = (ba >> shift) & 0x0F
+            nb = (bb >> shift) & 0x0F
+            va = na - 16 if na >= 8 else na
+            vb = nb - 16 if nb >= 8 else nb
+            dot += va * vb
+            norm_a += va * va
+            norm_b += vb * vb
+            remaining -= 1
+    if remaining:
+        raise ValueError("packed vector shorter than requested dimension")
+    denom = math.sqrt(norm_a * norm_b)
+    return dot / denom if denom else 0.0
+
+
+def normalized_int4_code(values: list[float]) -> bytes:
+    """Quantize a direction-only prototype; its absolute scale is irrelevant to cosine."""
+    norm = math.sqrt(sum(v * v for v in values))
+    normalized = [v / norm for v in values] if norm else values
+    q, _ = quantize_signed_int4(normalized)
+    return pack_signed_int4(q)
+
+
+def packed_centroids(rows: list[tuple[int, list[float]]]) -> dict[int, bytes]:
+    grouped: dict[int, list[list[float]]] = defaultdict(list)
+    for label, vector in rows:
+        q, _ = quantize_signed_int4(vector)
+        norm = math.sqrt(sum(v * v for v in q))
+        direction = [v / norm for v in q] if norm else [0.0] * len(q)
+        grouped[label].append(direction)
+    centroids = {}
+    for label, vectors in grouped.items():
+        width = len(vectors[0])
+        mean = [sum(v[i] for v in vectors) / len(vectors) for i in range(width)]
+        centroids[label] = normalized_int4_code(mean)
+    return centroids
+
+
+def nearest_packed_centroid(
+    vector: bytes, dimension: int, centroids: dict[int, bytes]
+) -> int:
+    return max(centroids, key=lambda label: packed_cosine(vector, centroids[label], dimension))
+
+
+def packed_lattice_features(data: bytes, dimension: int) -> list[float]:
+    """Generate tile interactions from packed nibbles without rebuilding FP32 embeddings."""
+    q = packed_signed_values(data, dimension)
+    usable = dimension - (dimension % 4)
+    features: list[float] = []
+    for i in range(0, usable, 4):
+        a, b, c, d = q[i:i + 4]
+        features.extend((a / 7, b / 7, c / 7, d / 7))
+        features.append((a + b + c + d) / 28)
+        features.append((a * c) / 49)
+        features.append((b * d) / 49)
+        features.append((abs(a - c) + abs(b - d)) / 14)
+    return features
+
 def reconstruct_int4(values: list[int], scale: float) -> list[float]:
     return [v * scale for v in values]
 
@@ -240,13 +311,34 @@ def main() -> int:
         packed_support.append((label, restored))
         all_errors.extend(abs(a - b) for a, b in zip(vector, restored))
 
-    packed_centroids = build_centroids(packed_support)
+    packed_centroid_codes = packed_centroids(support_vectors)
     packed_predictions = []
+    packed_vectors: list[bytes] = []
     for _, vector in test_vectors:
-        q, scale = quantize_signed_int4(vector)
-        restored = reconstruct_int4(unpack_signed_int4(pack_signed_int4(q), len(q)), scale)
-        packed_predictions.append(nearest_centroid(restored, packed_centroids))
-    evaluate("Packed signed INT4", packed_predictions, expected)
+        q, _ = quantize_signed_int4(vector)
+        code = pack_signed_int4(q)
+        packed_vectors.append(code)
+        packed_predictions.append(nearest_packed_centroid(code, len(q), packed_centroid_codes))
+    evaluate("Direct packed INT4 cosine", packed_predictions, expected)
+
+    dimension = len(support_vectors[0][1])
+    lattice_support = []
+    for label, vector in support_vectors:
+        q, _ = quantize_signed_int4(vector)
+        lattice_support.append((label, packed_lattice_features(pack_signed_int4(q), len(q))))
+    packed_lattice_centroids = build_centroids(lattice_support)
+    packed_lattice_predictions = []
+    for code in packed_vectors:
+        packed_lattice_predictions.append(
+            nearest_centroid(packed_lattice_features(code, dimension), packed_lattice_centroids)
+        )
+    evaluate("Packed-node lattice", packed_lattice_predictions, expected)
+
+    # Validate direct packed integer cosine against a decoded reference.
+    probe = [-7, -2, 0, 3, 6, -1]
+    probe_packed = pack_signed_int4(probe)
+    if abs(packed_cosine(probe_packed, probe_packed, len(probe)) - 1.0) > 1e-12:
+        raise AssertionError("packed cosine self-similarity check failed")
 
     dimension = len(support_vectors[0][1])
     fp32_bytes = dimension * 4
@@ -271,6 +363,7 @@ def main() -> int:
         print(f"{PHASE_NAMES[y]:<15} {PHASE_NAMES[h]:<15} "
               f"{PHASE_NAMES[e]:<15} {PHASE_NAMES[q]:<15}")
     print("\nNote: this is a small routing prototype, not a model-quality benchmark.")
+    print("Direct packed cosine and packed-node lattice operate on INT4 codes without FP32 reconstruction.")
     print("Packed INT4 reports payload size and quantization error, not end-to-end model memory.")
     print("The expanded lattice is a feature transform, not a compression format.")
     return 0

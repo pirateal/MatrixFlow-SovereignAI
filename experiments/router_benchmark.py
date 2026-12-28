@@ -15,8 +15,13 @@ import argparse
 import math
 import sys
 import time
+from pathlib import Path
 from collections import defaultdict
 from typing import Callable
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.router.chebyshev_router import ChebyshevDNARouter
 from src.router.ollama_client import OllamaClient, OllamaError

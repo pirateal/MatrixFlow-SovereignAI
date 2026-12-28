@@ -6,6 +6,7 @@ on:
       - matrixflow-router-benchmark
     paths:
       - "experiments/router_benchmark.py"
+      - "experiments/packed_int4_microbench.py"
       - "src/router/chebyshev_router.py"
       - "src/router/ollama_client.py"
       - ".github/workflows/router-benchmark.yml"
@@ -54,6 +55,11 @@ jobs:
           set -o pipefail
           python experiments/router_benchmark.py --ollama-url http://127.0.0.1:11434 2>&1 | tee benchmark-results.txt
 
+      - name: Run isolated packed INT4 microbenchmark
+        run: |
+          set -o pipefail
+          python experiments/packed_int4_microbench.py 2>&1 | tee packed-int4-microbench.txt
+
       - name: Upload benchmark results
         if: always()
         uses: actions/upload-artifact@v4
@@ -61,6 +67,7 @@ jobs:
           name: sovereignai-router-benchmark
           path: |
             benchmark-results.txt
+            packed-int4-microbench.txt
             ollama-server.log
           if-no-files-found: ignore
           retention-days: 14

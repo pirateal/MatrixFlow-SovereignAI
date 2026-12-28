@@ -81,6 +81,58 @@ def quantize_int4(values: list[float]) -> list[int]:
     return [max(0, min(15, round((v - lo) * scale))) for v in values]
 
 
+
+def quantize_signed_int4(values: list[float]) -> tuple[list[int], float]:
+    """Symmetric signed INT4 quantization in [-7, 7], with one scale per vector."""
+    max_abs = max((abs(v) for v in values), default=0.0)
+    scale = max_abs / 7.0 if max_abs else 1.0
+    quantized = [
+        max(-7, min(7, round(v / scale))) if scale else 0
+        for v in values
+    ]
+    return quantized, scale
+
+
+def pack_signed_int4(values: list[int]) -> bytes:
+    """Pack two signed INT4 values per byte using two's-complement nibbles."""
+    if any(v < -8 or v > 7 for v in values):
+        raise ValueError("signed INT4 values must be in [-8, 7]")
+    packed = bytearray()
+    for i in range(0, len(values), 2):
+        lo = values[i] & 0x0F
+        hi = (values[i + 1] & 0x0F) if i + 1 < len(values) else 0
+        packed.append(lo | (hi << 4))
+    return bytes(packed)
+
+
+def unpack_signed_int4(data: bytes, count: int) -> list[int]:
+    """Unpack signed two's-complement INT4 nibbles."""
+    values: list[int] = []
+    for byte in data:
+        for nibble in (byte & 0x0F, (byte >> 4) & 0x0F):
+            values.append(nibble - 16 if nibble >= 8 else nibble)
+            if len(values) == count:
+                return values
+    if len(values) < count:
+        raise ValueError("packed data is shorter than requested value count")
+    return values[:count]
+
+
+def reconstruct_int4(values: list[int], scale: float) -> list[float]:
+    return [v * scale for v in values]
+
+
+def quantization_error(original: list[float], reconstructed: list[float]) -> tuple[float, float]:
+    errors = [abs(a - b) for a, b in zip(original, reconstructed)]
+    rmse = math.sqrt(sum(e * e for e in errors) / len(errors)) if errors else 0.0
+    return rmse, max(errors, default=0.0)
+
+
+def verify_int4_codec() -> None:
+    probe = [-7, -3, -1, 0, 1, 4, 7, -6, 2]
+    if unpack_signed_int4(pack_signed_int4(probe), len(probe)) != probe:
+        raise AssertionError("signed INT4 pack/unpack round-trip failed")
+
 def lattice_features(values: list[float]) -> list[float]:
     """Build compact 4-wide INT4 tiles plus local nonlinear interactions."""
     q = quantize_int4(values)
@@ -175,7 +227,38 @@ def main() -> int:
         nearest_centroid(lattice_features(vector), lattice_centroids)
         for _, vector in test_vectors
     ]
-    evaluate("MatrixFlow INT4 lattice", lattice_predictions, expected)
+    evaluate("Expanded INT4 lattice", lattice_predictions, expected)
+
+    verify_int4_codec()
+    packed_support: list[tuple[int, list[float]]] = []
+    all_errors: list[float] = []
+    for label, vector in support_vectors:
+        q, scale = quantize_signed_int4(vector)
+        packed = pack_signed_int4(q)
+        restored_q = unpack_signed_int4(packed, len(q))
+        restored = reconstruct_int4(restored_q, scale)
+        packed_support.append((label, restored))
+        all_errors.extend(abs(a - b) for a, b in zip(vector, restored))
+
+    packed_centroids = build_centroids(packed_support)
+    packed_predictions = []
+    for _, vector in test_vectors:
+        q, scale = quantize_signed_int4(vector)
+        restored = reconstruct_int4(unpack_signed_int4(pack_signed_int4(q), len(q)), scale)
+        packed_predictions.append(nearest_centroid(restored, packed_centroids))
+    evaluate("Packed signed INT4", packed_predictions, expected)
+
+    dimension = len(support_vectors[0][1])
+    fp32_bytes = dimension * 4
+    int4_bytes = (dimension + 1) // 2
+    rmse = math.sqrt(sum(e * e for e in all_errors) / len(all_errors)) if all_errors else 0.0
+    max_error = max(all_errors, default=0.0)
+    print(f"\nEmbedding width: {dimension}")
+    print(f"Per-vector storage: FP32={fp32_bytes} B | packed INT4={int4_bytes} B")
+    print(f"Packed INT4 storage ratio: {fp32_bytes / int4_bytes:.2f}x smaller (vector payload only)")
+    print(f"Support-vector quantization RMSE: {rmse:.6f} | max abs error: {max_error:.6f}")
+    print(f"Expanded lattice feature width: {len(lattice_features(support_vectors[0][1]))} "
+          f"({len(lattice_features(support_vectors[0][1])) / dimension:.2f}x original width)")
 
     elapsed = time.perf_counter() - start
     print("-" * 66)
@@ -188,8 +271,8 @@ def main() -> int:
         print(f"{PHASE_NAMES[y]:<15} {PHASE_NAMES[h]:<15} "
               f"{PHASE_NAMES[e]:<15} {PHASE_NAMES[q]:<15}")
     print("\nNote: this is a small routing prototype, not a model-quality benchmark.")
-    print("The INT4 path quantizes embeddings and adds local tile interactions;")
-    print("it does not yet prove a speed or accuracy advantage over full precision.")
+    print("Packed INT4 reports payload size and quantization error, not end-to-end model memory.")
+    print("The expanded lattice is a feature transform, not a compression format.")
     return 0
 
 

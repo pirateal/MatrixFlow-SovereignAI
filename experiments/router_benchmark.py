@@ -161,7 +161,7 @@ def main() -> int:
     except (OllamaError, OSError) as exc:
         print(f"\nEmbedding comparisons skipped: {exc}")
         print("Install/start Ollama and pull the embedding model, then rerun.")
-        return 0
+        return 2
 
     embedding_centroids = build_centroids(support_vectors)
     embedding_predictions = [
